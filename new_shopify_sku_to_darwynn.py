@@ -454,6 +454,97 @@ def fetch_shopify_products(
     return all_products
 
 
+def estimate_product_dimensions_and_weight(product_name: str, variant_title: str) -> Dict[str, float]:
+    """
+    Estimate product dimensions and weight based on product name and variant.
+    
+    Estimates for warehouse use (unpackaged, folded garments):
+    - Dimensions based on standard folded apparel sizes for warehouse shelving
+    - Weights based on typical garment weights without packaging
+    - Historical fallback: (7, 8, 1, 0.01) for unknown items
+    
+    Args:
+        product_name: Product name from Shopify
+        variant_title: Variant title from Shopify
+        
+    Returns:
+        Dictionary with estimated length, width, height (inches) and weight (pounds)
+    """
+    product_lower = product_name.lower()
+    variant_lower = variant_title.lower() if variant_title else ""
+    combined = f"{product_lower} {variant_lower}".lower()
+    
+    # Estimates for folded garments (no packaging)
+    # Format: (length, width, height, weight_lbs)
+    estimates = {
+        # T-shirts and tees (folded retail style)
+        # Adult tee folded: ~11x8", ~5-7oz
+        "t-shirt": (11, 8, 1, 0.35),
+        "tee": (11, 8, 1, 0.35),
+        "ls tee": (11, 8, 1.5, 0.45),  # Long sleeve
+        
+        # Hoodies and sweatshirts (folded)
+        # Typical hoodie: 12-14" folded, 16-22oz
+        "hoodie": (13, 11, 3, 1.2),
+        "sweatshirt": (13, 11, 2.5, 1.0),
+        "crew": (13, 10, 2, 0.9),
+        "crewneck": (13, 10, 2, 0.9),
+        
+        # Pants and sweatpants (folded)
+        # Sweatpants folded: ~13x10", ~12-14oz
+        "sweatpants": (13, 10, 2, 0.85),
+        "pants": (13, 10, 2, 0.85),
+        
+        # Vests (folded)
+        "vest": (11, 9, 2, 0.6),
+        "fleece vest": (11, 9, 2, 0.6),
+        
+        # Bags and totes (unpackaged)
+        "tote": (14, 12, 1.5, 0.5),  # Canvas tote, folded
+        "backpack": (15, 11, 3, 1.0),  # Mini backpack
+        "bag": (13, 10, 2, 0.5),
+        
+        # Small accessories
+        "keychain": (3, 2, 0.5, 0.15),
+        
+        # Gift cards (just the card)
+        "gift card": (5, 3, 0.1, 0.05),
+    }
+    
+    # Check for matches
+    for keyword, dims in estimates.items():
+        if keyword in combined:
+            length, width, height, weight = dims
+            
+            # Adjust for size variations
+            size_multiplier = 1.0
+            if any(size in combined for size in ["youth", "ys", "ym", "yl", "yxl"]):
+                size_multiplier = 0.7  # Youth sizes are 30% smaller/lighter
+            elif any(size in combined for size in ["4xl", "4xxl"]):
+                size_multiplier = 1.3
+            elif any(size in combined for size in ["3xl", "xxxl"]):
+                size_multiplier = 1.2
+            elif any(size in combined for size in ["2xl", "xxl"]):
+                size_multiplier = 1.15
+            elif any(size in combined for size in ["xl"]):
+                size_multiplier = 1.1
+            
+            return {
+                "length": round(length * size_multiplier, 2),
+                "width": round(width * size_multiplier, 2),
+                "height": round(height * size_multiplier, 2),
+                "weight": round(weight * size_multiplier, 2),
+            }
+    
+    # Fallback to historical practice for unknown items
+    return {
+        "length": 7,
+        "width": 8,
+        "height": 1,
+        "weight": 0.01,
+    }
+
+
 def extract_variant_skus(product: Dict) -> List[str]:
     """
     Extract all SKUs from a product's variants.
@@ -525,6 +616,24 @@ def map_shopify_to_darwynn(product: Dict, variant: Dict) -> Dict[str, str]:
     width = variant.get("width", "")
     height = variant.get("height", "")
     
+    # If dimensions or weight are missing, estimate them
+    if not all([length, width, height]) or not weight_lb:
+        estimates = estimate_product_dimensions_and_weight(product_name, variant_title)
+        if not length:
+            length = estimates["length"]
+        if not width:
+            width = estimates["width"]
+        if not height:
+            height = estimates["height"]
+        if not weight_lb:
+            weight_lb = estimates["weight"]
+    
+    # Calculate max, second max, and min dimensions
+    dimensions = sorted([length, width, height], reverse=True)
+    max_length = dimensions[0]
+    second_max_length = dimensions[1] if len(dimensions) > 1 else ""
+    min_length = dimensions[2] if len(dimensions) > 2 else ""
+    
     # Check product tags for fragile/dangerous/battery/refrigeration flags
     # Handle both array (GraphQL) and comma-separated string (REST) formats
     tags_raw = product.get("tags", [])
@@ -547,14 +656,14 @@ def map_shopify_to_darwynn(product: Dict, variant: Dict) -> Dict[str, str]:
         "Category Code*": map_category_to_darwynn(product.get("product_type", "")),
         "Is Active*": "Yes" if product.get("status") == "active" else "No",
         "ProductOriginCountry": variant.get("origin_country_code", "").upper() if variant.get("origin_country_code") else "",
-        "Attribute1": "",  
-        "Attribute2": "",  
+        "Attribute1": product.get("vendor", ""),
+        "Attribute2": "",
         "Shelf Life Flag": "Yes" if any("shelf life" in tag for tag in tags) else "No", 
         "Package Description": "",  
         "Default Unit": "EA",  # Default to Each
-        "Each Max Length (IN)": str(max([d for d in [length, width, height] if d])) if any([length, width, height]) else "",
-        "Each Second Max Length (IN)": "",  # Needs calculation if needed
-        "Each Min Length (IN)": str(min([d for d in [length, width, height] if d])) if any([length, width, height]) else "",
+        "Each Max Length (IN)": str(max_length) if max_length else "",
+        "Each Second Max Length (IN)": str(second_max_length) if second_max_length else "",
+        "Each Min Length (IN)": str(min_length) if min_length else "",
         "Each Weight (LB)": f"{weight_lb:.2f}" if weight_lb else "",
         "Case Quantity": "",  
         "Case Max Length (IN)": "",  
