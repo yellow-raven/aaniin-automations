@@ -34,6 +34,113 @@ SHOPIFY_VENDOR = os.getenv("SHOPIFY_VENDOR", "")  # Empty means all vendors
 EXISTING_SKUS_FILE = "darwynn_skus.csv"
 OUTPUT_FILE = f"new_skus_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
 
+# Shopify to Darwynn category mapping
+CATEGORY_MAPPING = {
+    # Exact matches (case-insensitive)
+    "t-shirt": "Clothing, Shoes & Jewelry",
+    "tote bags": "Clothing, Shoes & Jewelry",
+    "accessories": "Clothing, Shoes & Jewelry",
+    "apparel": "Clothing, Shoes & Jewelry",
+    "clothing": "Clothing, Shoes & Jewelry",
+    "shoes": "Clothing, Shoes & Jewelry",
+    "jewelry": "Clothing, Shoes & Jewelry",
+    "fashion": "Clothing, Shoes & Jewelry",
+    
+    # Other potential categories
+    "appliances": "Appliances",
+    "arts, crafts & sewing": "Arts, Crafts & Sewing",
+    "arts and crafts": "Arts, Crafts & Sewing",
+    "craft": "Arts, Crafts & Sewing",
+    "automotive": "Automotive",
+    "baby products": "Baby Products",
+    "baby": "Baby Products",
+    "beauty & personal care": "Beauty & Personal Care",
+    "beauty": "Beauty & Personal Care",
+    "personal care": "Beauty & Personal Care",
+    "books": "Books",
+    "cds & vinyl": "CDs & Vinyl",
+    "music": "CDs & Vinyl",
+    "vinyl": "CDs & Vinyl",
+    "cell phones & accessories": "Cell Phones & Accessories",
+    "phone accessories": "Cell Phones & Accessories",
+    "mobile accessories": "Cell Phones & Accessories",
+    "collectibles & fine art": "Collectibles & Fine Art",
+    "collectibles": "Collectibles & Fine Art",
+    "fine art": "Collectibles & Fine Art",
+    "art": "Collectibles & Fine Art",
+    "electronics": "Electronics",
+    "grocery & gourmet food": "Grocery & Gourmet Food",
+    "grocery": "Grocery & Gourmet Food",
+    "food": "Grocery & Gourmet Food",
+    "gourmet": "Grocery & Gourmet Food",
+    "handmade products": "Handmade Products",
+    "handmade": "Handmade Products",
+    "health & nutrition": "Health & Nutrition",
+    "health": "Health & Nutrition",
+    "nutrition": "Health & Nutrition",
+    "supplements": "Health & Nutrition",
+    "home & household": "Home & Household",
+    "household": "Home & Household",
+    "home & kitchen": "Home & Kitchen",
+    "home": "Home & Kitchen",
+    "kitchen": "Home & Kitchen",
+    "industrial & scientific": "Industrial & Scientific",
+    "industrial": "Industrial & Scientific",
+    "scientific": "Industrial & Scientific",
+    "musical instruments": "Musical Instruments",
+    "instruments": "Musical Instruments",
+    "office products": "Office Products",
+    "office": "Office Products",
+    "patio, lawn & garden": "Patio, Lawn & Garden",
+    "patio": "Patio, Lawn & Garden",
+    "lawn & garden": "Patio, Lawn & Garden",
+    "garden": "Patio, Lawn & Garden",
+    "pet supplies": "Pet Supplies",
+    "pets": "Pet Supplies",
+    "sports & outdoors": "Sports & Outdoors",
+    "sports": "Sports & Outdoors",
+    "outdoors": "Sports & Outdoors",
+    "tools & home improvement": "Tools & Home Improvement",
+    "tools": "Tools & Home Improvement",
+    "home improvement": "Tools & Home Improvement",
+    "toys & games": "Toys & Games",
+    "toys": "Toys & Games",
+    "games": "Toys & Games",
+    "video games": "Video Games",
+    "gaming": "Video Games",
+}
+
+# Default category when no mapping is found
+DEFAULT_CATEGORY = "Clothing, Shoes & Jewelry"
+
+
+def map_category_to_darwynn(shopify_category: str) -> str:
+    """
+    Map Shopify product_type to darwynn accepted category.
+    
+    Args:
+        shopify_category: Product type from Shopify
+        
+    Returns:
+        Darwynn category code
+    """
+    if not shopify_category:
+        return DEFAULT_CATEGORY
+    
+    # Check for exact match (case-insensitive)
+    category_lower = shopify_category.strip().lower()
+    if category_lower in CATEGORY_MAPPING:
+        return CATEGORY_MAPPING[category_lower]
+    
+    # Check for partial matches in product type string
+    for key, value in CATEGORY_MAPPING.items():
+        if key in category_lower:
+            return value
+    
+    # Return default if no match found
+    return DEFAULT_CATEGORY
+
+
 # Darwynn CSV column headers (39 columns)
 DARWYNN_COLUMNS = [
     "SKU",
@@ -158,6 +265,7 @@ def build_graphql_query(cursor: Optional[str] = None, status: str = "ACTIVE", ve
                 node {{
                   id
                   sku
+                  barcode
                   title
                   inventoryItem {{
                     unitCost {{
@@ -215,6 +323,7 @@ def normalize_graphql_product(graphql_product: Dict) -> Dict:
         variants.append({
             "id": variant_node.get("id", ""),
             "sku": variant_node.get("sku", ""),
+            "barcode": variant_node.get("barcode", ""),
             "title": variant_node.get("title", ""),
             "weight": weight,
             "weight_unit": weight_unit,
@@ -427,39 +536,39 @@ def map_shopify_to_darwynn(product: Dict, variant: Dict) -> Dict[str, str]:
     # Map to Darwynn format
     row = {
         "SKU": sku,
-        "SKU Alias": "",  # Empty by default, can be set from metafields
+        "SKU Alias": variant.get("barcode", "") or "",
         "Product Name": full_product_name,
-        "HS Code": "",  # Needs to be filled from metafields or manually
-        "HTS Code": "",  # Needs to be filled from metafields or manually
-        "SIOC Flag": "",  # Needs to be filled from metafields or manually
-        "Product State*": "",  # Needs to be filled from metafields or manually
-        "Is Fragile*": "Yes" if any("fragile" in tag for tag in tags) else "",
-        "Is Dangerous*": "Yes" if any("dangerous" in tag or "hazardous" in tag for tag in tags) else "",
-        "Category Code*": product.get("product_type", ""),
+        "HS Code": "",  
+        "HTS Code": "",  
+        "SIOC Flag": "",  
+        "Product State*": "Solid",
+        "Is Fragile*": "Yes" if any("fragile" in tag for tag in tags) else "No",
+        "Is Dangerous*": "Yes" if any("dangerous" in tag or "hazardous" in tag for tag in tags) else "No",
+        "Category Code*": map_category_to_darwynn(product.get("product_type", "")),
         "Is Active*": "Yes" if product.get("status") == "active" else "No",
         "ProductOriginCountry": variant.get("origin_country_code", "").upper() if variant.get("origin_country_code") else "",
-        "Attribute1": "",  # Needs to be filled from metafields or manually
-        "Attribute2": "",  # Needs to be filled from metafields or manually
-        "Shelf Life Flag": "",  # Needs to be filled from metafields or manually
-        "Package Description": "",  # Needs to be filled from metafields or manually
+        "Attribute1": "",  
+        "Attribute2": "",  
+        "Shelf Life Flag": "Yes" if any("shelf life" in tag for tag in tags) else "No", 
+        "Package Description": "",  
         "Default Unit": "EA",  # Default to Each
         "Each Max Length (IN)": str(max([d for d in [length, width, height] if d])) if any([length, width, height]) else "",
         "Each Second Max Length (IN)": "",  # Needs calculation if needed
         "Each Min Length (IN)": str(min([d for d in [length, width, height] if d])) if any([length, width, height]) else "",
         "Each Weight (LB)": f"{weight_lb:.2f}" if weight_lb else "",
-        "Case Quantity": "",  # Needs to be filled from metafields or manually
-        "Case Max Length (IN)": "",  # Needs to be filled from metafields or manually
-        "Case Second Max Length (IN)": "",  # Needs to be filled from metafields or manually
-        "Case Min Length (IN)": "",  # Needs to be filled from metafields or manually
-        "Case Weight (LB)": "",  # Needs to be filled from metafields or manually
-        "Pallet Quantity": "",  # Needs to be filled from metafields or manually
-        "Pallet Max Length (IN)": "",  # Needs to be filled from metafields or manually
-        "Pallet Second Max Length (IN)": "",  # Needs to be filled from metafields or manually
-        "Pallet Min Length (IN)": "",  # Needs to be filled from metafields or manually
-        "Pallet Weight (LB)": "",  # Needs to be filled from metafields or manually
+        "Case Quantity": "",  
+        "Case Max Length (IN)": "",  
+        "Case Second Max Length (IN)": "",  
+        "Case Min Length (IN)": "",  
+        "Case Weight (LB)": "",  
+        "Pallet Quantity": "",  
+        "Pallet Max Length (IN)": "",  
+        "Pallet Second Max Length (IN)": "",  
+        "Pallet Min Length (IN)": "",  
+        "Pallet Weight (LB)": "",
         "Is Battery": "Yes" if any("battery" in tag for tag in tags) else "",
         "Is Refrigirate": "Yes" if any("refrigerat" in tag or "cold" in tag for tag in tags) else "",
-        "Is Sync": "",  # Needs to be filled manually or from metafields
+        "Is Sync": "", 
         "Cost": variant.get("cost", "") if variant.get("cost") else "",
         "Product Specification": product.get("body_html", "").replace("\n", " ").replace("\r", "")[:500] if product.get("body_html") else "",
     }
