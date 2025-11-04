@@ -1,0 +1,8 @@
+# Environment variables
+.env
+
+# Virtual environment
+venv/
+
+# CSV files
+*.csv
