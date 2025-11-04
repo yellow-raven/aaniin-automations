@@ -111,7 +111,7 @@ CATEGORY_MAPPING = {
 }
 
 # Default category when no mapping is found
-DEFAULT_CATEGORY = "Clothing, Shoes & Jewelry"
+DEFAULT_CATEGORY = ""
 
 
 def map_category_to_darwynn(shopify_category: str) -> str:
@@ -569,8 +569,8 @@ def map_shopify_to_darwynn(product: Dict, variant: Dict) -> Dict[str, str]:
         "Is Battery": "Yes" if any("battery" in tag for tag in tags) else "",
         "Is Refrigirate": "Yes" if any("refrigerat" in tag or "cold" in tag for tag in tags) else "",
         "Is Sync": "", 
-        "Cost": variant.get("cost", "") if variant.get("cost") else "",
-        "Product Specification": product.get("body_html", "").replace("\n", " ").replace("\r", "")[:500] if product.get("body_html") else "",
+        "Cost": variant.get("price", "") if variant.get("price") else "",
+        "Product Specification": full_product_name,
     }
     
     return row
