@@ -4,7 +4,7 @@ Script to fetch products from Shopify GraphQL API and generate a CSV file in Dar
 
 This script:
 1. Connects to Shopify GraphQL API using filters (status and vendor)
-2. Checks against existing SKUs in darwynn_skus.csv to only include new SKUs
+2. Checks against existing SKUs in darwynn/existing_skus.csv to only include new SKUs
 3. Generates a CSV file with 39 columns matching the Darwynn import format
 
 Uses GraphQL for efficient data fetching with precise field selection.
@@ -31,8 +31,8 @@ SHOPIFY_STATUS = os.getenv("SHOPIFY_STATUS", "active")  # active, archived, draf
 SHOPIFY_VENDOR = os.getenv("SHOPIFY_VENDOR", "")  # Empty means all vendors
 
 # File paths
-EXISTING_SKUS_FILE = "darwynn_skus.csv"
-OUTPUT_FILE = f"new_skus_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+EXISTING_SKUS_FILE = "data/darwynn/existing_skus.csv"
+OUTPUT_FILE = f"/data/darwynn/new_skus_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
 
 # Shopify to Darwynn category mapping
 CATEGORY_MAPPING = {
@@ -184,7 +184,7 @@ DARWYNN_COLUMNS = [
 
 def load_existing_skus(file_path: str) -> Set[str]:
     """
-    Load existing SKUs from darwynn_skus.csv.
+    Load existing SKUs from darwynn/existing_skus.csv.
     
     Args:
         file_path: Path to the CSV file containing existing SKUs
@@ -779,7 +779,7 @@ def main():
             write_darwynn_csv(new_products_variants, OUTPUT_FILE)
             print(f"\n✓ Successfully exported {len(new_products_variants)} new SKUs to {OUTPUT_FILE}")
         else:
-            print("\n✓ No new SKUs found. All products already exist in darwynn_skus.csv")
+            print("\n✓ No new SKUs found. All products already exist in darwynn/existing_skus.csv")
     
     except Exception as e:
         print(f"\n✗ Error: {e}")
