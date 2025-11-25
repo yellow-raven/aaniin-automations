@@ -32,7 +32,7 @@ SHOPIFY_VENDOR = os.getenv("SHOPIFY_VENDOR", "")  # Empty means all vendors
 
 # File paths
 EXISTING_SKUS_FILE = "data/darwynn/existing_skus.csv"
-OUTPUT_FILE = f"/data/darwynn/new_skus_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+OUTPUT_FILE = f"data/darwynn/new_skus_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
 
 # Shopify to Darwynn category mapping
 CATEGORY_MAPPING = {

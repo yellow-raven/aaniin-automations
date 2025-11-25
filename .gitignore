@@ -6,3 +6,9 @@ venv/
 
 # CSV files
 *.csv
+
+# Log files
+logs/
+*.log
+
+__pycache__/
