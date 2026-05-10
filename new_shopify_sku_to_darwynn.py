@@ -644,7 +644,7 @@ def map_shopify_to_darwynn(product: Dict, variant: Dict) -> Dict[str, str]:
     
     # Map to Darwynn format
     row = {
-        "SKU": sku,
+        "SKU": f"'{sku}" if sku else "",  # Prefix with apostrophe for Excel to preserve leading zeros
         "SKU Alias": variant.get("barcode", "") or "",
         "Product Name": full_product_name,
         "HS Code": "",  
