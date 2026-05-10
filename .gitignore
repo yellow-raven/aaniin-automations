@@ -5,6 +5,7 @@
 venv/
 
 # CSV files
+data/
 *.csv
 
 # Log files
