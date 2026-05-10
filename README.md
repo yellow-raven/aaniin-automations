@@ -23,6 +23,8 @@ automations/
 │   ├── test_payload_builders.py
 │   └── test_filters.py
 ├── sync_shopify_to_katana.py    # Entry point script
+├── compare_shopify_darwynn.py   # Compare Shopify vs Darwynn inventory
+├── new_shopify_sku_to_darwynn.py # Export new SKUs to Darwynn format
 └── requirements.txt
 ```
 
